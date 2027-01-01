@@ -2,6 +2,7 @@
 const {getcompiler,sumbitresult }= require("../utilis/problem_utility");
 const problem = require("../model/problem");
 const submission = require("../model/submission");
+const user = require("../model/user");
 
 async function create_problem(req,res)
 {
@@ -151,6 +152,11 @@ sub.test_case_pass = pass;
 }
 
   await submission.create(sub);
+  if (sub.status === "accepted") {
+      await user.findByIdAndUpdate(req.result._id, {
+          $addToSet: { problemsolve: problem_id },
+      });
+  }
  res.send(sub);
 
 
@@ -184,7 +190,7 @@ async function getproblembyid(req,res)
     try{
     const {id}=req.params;
        const p = await problem.findById(id)
-            .select("title description difficulty tag visibletestcases");
+            .select("title description difficulty tag visibletestcases startcode");
     if(!p)
         throw new Error("problem not exist");
     res.send(p);
@@ -209,7 +215,45 @@ async function problemsubmision(req,res)
         res.send("error"+err);
     }
 }
-module.exports = {create_problem,problem_submit,deleteproblembyid,getproblembyid,problemsubmision};
+async function getallproblems(req,res)
+{
+    try{
+        const problems = await problem.find({})
+            .select("_id title difficulty tag");
+        res.status(200).json(problems);
+    }
+    catch(err)
+    {
+        res.status(500).json({ message: err.message || "Failed to fetch problems" });
+    }
+}
+async function problemsolvedbyuser(req,res)
+{
+    try{
+        const userId = req.result._id;
+        const solvedFromSubmissions = await submission.distinct("problem_id", {
+            user_id: userId,
+            status: "accepted"
+        });
+        const solvedFromUser = Array.isArray(req.result.problemsolve)
+            ? req.result.problemsolve
+            : [];
+        const uniqueIds = [
+            ...new Set([
+                ...solvedFromSubmissions.map((id) => id.toString()),
+                ...solvedFromUser.map((id) => id.toString())
+            ])
+        ];
+        const solvedProblems = await problem.find({ _id: { $in: uniqueIds } })
+            .select("_id title difficulty tag");
+        res.status(200).json(solvedProblems);
+    }
+    catch(err)
+    {
+        res.status(500).json({ message: err.message || "Failed to fetch solved problems" });
+    }
+}
+module.exports = {create_problem,problem_submit,deleteproblembyid,getproblembyid,problemsubmision,getallproblems,problemsolvedbyuser};
 
 
 /*

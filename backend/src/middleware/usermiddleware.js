@@ -28,7 +28,7 @@ async function usermiddleware(req,res,next)
  }
 catch(err)
 {
-    res.send("error:"+err);
+    res.status(401).json({ message: err.message || "Unauthorized" });
 }
 }
 

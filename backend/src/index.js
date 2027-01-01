@@ -1,11 +1,17 @@
 const express = require("express");
 const app = express();
 require("dotenv").config();
+const cors = require("cors");
 const main = require("./config/db_connection");
 const cookieparse = require("cookie-parser");
 const auth_route = require("./routes/auth_route");
 const redisclient = require("./config/redis");
 const problem_route = require("./routes/problem_route");
+
+app.use(cors({
+    origin: "http://localhost:5173",
+    credentials: true
+}));
 app.use(cookieparse());
 app.use(express.json());
 

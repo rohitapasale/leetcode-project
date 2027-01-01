@@ -22,7 +22,7 @@ const problem_schema =  new mongoose.Schema(
        tag:
        {
         type:String,
-        enum:["dp","graph","array","tree"]
+        enum:["dp","graph","array","tree","linkedlist","greedy"]
        },
      visibletestcases:[
         {

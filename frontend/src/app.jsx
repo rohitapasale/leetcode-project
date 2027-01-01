@@ -1,22 +1,45 @@
-import {Routes,Route} from 'react-router'
+import { useEffect } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { useDispatch, useSelector } from "react-redux";
+import { checkAuth } from "./store/authSlice";
+import Home from "./pages/Home";
+import Signup from "./pages/Signup";
+import Login from "./pages/Login";
 
-import Home from './pages/Home';
-import Signup from './pages/Signup';
-import Login from './pages/Login';
+export default function App() {
+  const dispatch = useDispatch();
+  const { isAuthenticated, authChecked } = useSelector((state) => state.auth);
 
- export default function App()
-{
-    return(
+  useEffect(() => {
+    dispatch(checkAuth());
+  }, [dispatch]);
 
-        <>
-        
-        <Routes>
-  <Route path="/" element={<Home />} />
-  <Route path="/signup" element={<Signup />} />
-  <Route path="/login" element={<Login />} />
-</Routes>
-        
-        
-        </>
-    )
+  if (!authChecked) {
+    return (
+      <div className="flex justify-center items-center min-h-screen bg-slate-950">
+        <span className="loading loading-spinner loading-lg text-amber-500" />
+      </div>
+    );
+  }
+
+  return (
+    <Routes>
+      <Route
+        path="/"
+        element={isAuthenticated ? <Home /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/login"
+        element={isAuthenticated ? <Navigate to="/" replace /> : <Login />}
+      />
+      <Route
+        path="/signup"
+        element={isAuthenticated ? <Navigate to="/" replace /> : <Signup />}
+      />
+      <Route
+        path="*"
+        element={<Navigate to={isAuthenticated ? "/" : "/login"} replace />}
+      />
+    </Routes>
+  );
 }
