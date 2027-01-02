@@ -76,98 +76,136 @@ if (!allPassed) {
 
 }
 
-async function problem_submit(req,res)
-{
-  
-    try{
-  const    {problem_id} = req.params;
-    const {language,code} = req.body ;
-    const p = await problem.findById(problem_id);
-    if(!p)
-        throw new Error("problem not exist");
-
-     const compiler = getcompiler(language);
-     const {visibletestcases} =p;
-       const test = [];
-        // test create here
-        for(const {input,output} of visibletestcases)
-        {
-            const obj = {
-                input:input,
-                expected_output:output
-            };
-            test.push(obj);
+async function problem_run(req, res) {
+    try {
+        const { problem_id } = req.params;
+        const { language, code, testCases } = req.body;
+        if (!language || !code) {
+            return res.status(400).json({ message: "Language and code are required" });
         }
-       const result = await sumbitresult(compiler, code, test);
-       if (!result || result.error) {
-    return res.status(502).json({
-        message: "Compiler API failed",
-        result
-    });
-}
-      const sub = {};
-      sub.user_id =  req.result.id;
-      sub.problem_id = problem_id;
-      sub.code = code;
-      sub.language = language;
 
-  if(result.verdict=="internal_error")
-  {
-    sub.status = "pending";
-  }
- if(result.verdict=="accepted"){
-  
-sub.status = "accepted";
-let time1 =0,memory1=0
-let tc=0;
-for(let {time,memory} of result.tests)
-{
-    time1 = Math.max(time,time1);
-    memory1 = Math.max(memory,memory1)
-    tc++;
-}
-sub.time = time1;
-sub.memory = memory1;
-sub.total_test_case = tc;
-sub.test_case_pass = tc;
+        const p = await problem.findById(problem_id);
+        if (!p) {
+            return res.status(404).json({ message: "Problem not found" });
+        }
 
+        const compiler = getcompiler(language);
+        const sourceTests =
+            Array.isArray(testCases) && testCases.length > 0
+                ? testCases
+                : p.visibletestcases;
 
-  }
-  else
-  {
-    sub.status = result.verdict;
-    sub.error = result.verdict;
-   
-let tc=0;
-let pass=0;
-for(let {t,m,verdict} of result.tests)
-{
-    
-    if(verdict=="accepted")
-        pass++;
-}
+        const test = sourceTests.map((tc) => ({
+            input: tc.input ?? "",
+            expected_output: tc.expected_output ?? tc.output ?? "",
+        }));
 
-sub.total_test_case = tc;
-sub.test_case_pass = pass;
-}
+        const result = await sumbitresult(compiler, code, test);
+        if (!result || result.error) {
+            return res.status(502).json({
+                message: result?.error || "Compiler API failed",
+                result,
+            });
+        }
 
-  await submission.create(sub);
-  if (sub.status === "accepted") {
-      await user.findByIdAndUpdate(req.result._id, {
-          $addToSet: { problemsolve: problem_id },
-      });
-  }
- res.send(sub);
-
-
-
+        return res.status(200).json({
+            verdict: result.verdict,
+            tests: result.tests || [],
+            compile_output: result.compile_output || result.stderr || null,
+            result,
+        });
+    } catch (err) {
+        return res.status(500).json({ message: err.message || "Run failed" });
     }
-catch(err)
-{
-    res.send("error:"+err);
-}    
+}
 
+async function problem_submit(req, res) {
+    try {
+        const { problem_id } = req.params;
+        const { language, code } = req.body;
+        if (!language || !code) {
+            return res.status(400).json({ message: "Language and code are required" });
+        }
 
+        const p = await problem.findById(problem_id);
+        if (!p) {
+            return res.status(404).json({ message: "Problem not found" });
+        }
+
+        const compiler = getcompiler(language);
+        const allTestCases = [
+            ...(p.visibletestcases || []),
+            ...(p.hiddentestcases || []),
+        ];
+        const test = allTestCases.map(({ input, output }) => ({
+            input: input ?? "",
+            expected_output: output ?? "",
+        }));
+
+        const result = await sumbitresult(compiler, code, test);
+        if (!result || result.error) {
+            return res.status(502).json({
+                message: result?.error || "Compiler API failed",
+                result,
+            });
+        }
+
+        const sub = {};
+        sub.user_id = req.result._id;
+        sub.problem_id = problem_id;
+        sub.code = code;
+        sub.language = language;
+
+        const resultTests = Array.isArray(result.tests) ? result.tests : [];
+
+        if (result.verdict === "internal_error") {
+            sub.status = "pending";
+            sub.total_test_case = String(test.length);
+            sub.test_case_pass = "0";
+        } else if (result.verdict === "accepted") {
+            sub.status = "accepted";
+            let time1 = 0;
+            let memory1 = 0;
+            let tc = 0;
+            for (const { time, memory } of resultTests) {
+                time1 = Math.max(Number(time) || 0, time1);
+                memory1 = Math.max(Number(memory) || 0, memory1);
+                tc++;
+            }
+            sub.time = String(time1);
+            sub.memory = String(memory1);
+            sub.total_test_case = String(tc || test.length);
+            sub.test_case_pass = String(tc || test.length);
+        } else {
+            sub.status = result.verdict || "wrong_answer";
+            sub.error = result.compile_output || result.verdict || "Failed";
+            let tc = 0;
+            let pass = 0;
+            for (const { verdict } of resultTests) {
+                tc++;
+                if (verdict === "accepted") {
+                    pass++;
+                }
+            }
+            sub.total_test_case = String(tc || test.length);
+            sub.test_case_pass = String(pass);
+        }
+
+        const savedSub = await submission.create(sub);
+        if (sub.status === "accepted") {
+            await user.findByIdAndUpdate(req.result._id, {
+                $addToSet: { problemsolve: problem_id },
+            });
+        }
+
+        return res.status(200).json({
+            submission: savedSub,
+            verdict: sub.status,
+            tests: resultTests,
+        });
+    } catch (err) {
+        return res.status(500).json({ message: err.message || "Submission failed" });
+    }
 }
 async function deleteproblembyid(req,res) {
 try{
@@ -190,14 +228,14 @@ async function getproblembyid(req,res)
     try{
     const {id}=req.params;
        const p = await problem.findById(id)
-            .select("title description difficulty tag visibletestcases startcode");
+            .select("title description difficulty tag visibletestcases startcode referncesolution");
     if(!p)
-        throw new Error("problem not exist");
-    res.send(p);
+        return res.status(404).json({ message: "Problem not found" });
+    res.status(200).json(p);
 }
 catch(err)
 {
-    res.send("error:"+err);
+    res.status(500).json({ message: err.message || "Failed to fetch problem" });
 }
 
 }
@@ -206,13 +244,13 @@ async function problemsubmision(req,res)
     try{
     const problem_id = req.params.id;
     const user_id = req.result._id;
-    const result = await submission.find({problem_id:problem_id,user_id:user_id});
+    const result = await submission.find({problem_id:problem_id,user_id:user_id}).sort({ _id: -1 });
     
-    res.send(result);
+    res.status(200).json(result);
     }
     catch(err)
     {
-        res.send("error"+err);
+        res.status(500).json({ message: err.message || "Failed to fetch submissions" });
     }
 }
 async function getallproblems(req,res)
@@ -253,7 +291,7 @@ async function problemsolvedbyuser(req,res)
         res.status(500).json({ message: err.message || "Failed to fetch solved problems" });
     }
 }
-module.exports = {create_problem,problem_submit,deleteproblembyid,getproblembyid,problemsubmision,getallproblems,problemsolvedbyuser};
+module.exports = {create_problem,problem_submit,problem_run,deleteproblembyid,getproblembyid,problemsubmision,getallproblems,problemsolvedbyuser};
 
 
 /*

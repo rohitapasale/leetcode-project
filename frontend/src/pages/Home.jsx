@@ -359,7 +359,8 @@ export default function Home() {
                     return (
                       <tr
                         key={problem._id}
-                        className="hover:bg-slate-800/50 transition-colors border-none"
+                        onClick={() => navigate(`/problem/${problem._id}`)}
+                        className="hover:bg-slate-800/50 transition-colors border-none cursor-pointer"
                       >
                         <td className="pl-6">
                           {isSolved ? (

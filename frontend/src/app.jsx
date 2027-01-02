@@ -5,6 +5,7 @@ import { checkAuth } from "./store/authSlice";
 import Home from "./pages/Home";
 import Signup from "./pages/Signup";
 import Login from "./pages/Login";
+import ProblemPage from "./pages/ProblemPage";
 
 export default function App() {
   const dispatch = useDispatch();
@@ -27,6 +28,12 @@ export default function App() {
       <Route
         path="/"
         element={isAuthenticated ? <Home /> : <Navigate to="/login" replace />}
+      />
+      <Route
+        path="/problem/:id"
+        element={
+          isAuthenticated ? <ProblemPage /> : <Navigate to="/login" replace />
+        }
       />
       <Route
         path="/login"
